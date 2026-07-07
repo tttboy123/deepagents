@@ -764,6 +764,20 @@ class SubAgentMiddleware(AgentMiddleware[Any, ContextT, ResponseT]):
 
             Leave unset to use `create_agent`'s default. `CompiledSubAgent`
             entries are unaffected — callers own those runnables' schemas.
+        include_subagent_descriptions: When `True` (the default), an
+            "Available subagent types" trailer — a bullet list of every
+            registered subagent's name and description — is appended to a
+            caller-supplied `system_prompt` so the model can discover
+            subagents from the prompt alone.
+
+            Set to `False` to use the caller's `system_prompt` verbatim.
+            This is useful when subagent discoverability comes from another
+            surface (for example, `SkillsMiddleware`) and the prompt should
+            not grow descriptions the harness would otherwise inject.
+
+            This flag only affects the trailer appended to a truthy
+            `system_prompt`; the default `TASK_SYSTEM_PROMPT` and a
+            caller-set `system_prompt=None` already skip the trailer.
 
     Example:
         ```python
@@ -800,6 +814,7 @@ class SubAgentMiddleware(AgentMiddleware[Any, ContextT, ResponseT]):
         task_description: str | None = None,
         private_state_keys: frozenset[str] | None = None,
         state_schema: type | None = None,
+        include_subagent_descriptions: bool = True,
     ) -> None:
         """Initialize the `SubAgentMiddleware`."""
         super().__init__()
@@ -823,8 +838,14 @@ class SubAgentMiddleware(AgentMiddleware[Any, ContextT, ResponseT]):
             state_schema=self._state_schema,
         )
 
-        # Build system prompt with available agents
-        if system_prompt and subagents:
+        # Build system prompt with available agents. When the caller passes
+        # a truthy `system_prompt` and there are subagents, the harness
+        # historically auto-appends an "Available subagent types" trailer so
+        # the model can discover subagents from the prompt alone.
+        # `include_subagent_descriptions=False` lets callers opt out of that
+        # trailer and keep their prompt verbatim — useful when subagent
+        # discoverability comes from another surface (e.g. `SkillsMiddleware`).
+        if system_prompt and subagents and include_subagent_descriptions:
             agents_desc = "\n".join(f"- {s['name']}: {s['description']}" for s in subagents)
             self.system_prompt = system_prompt + "\n\nAvailable subagent types:\n\n" + agents_desc
         else:

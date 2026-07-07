@@ -267,6 +267,33 @@ class TestSubagentMiddlewareInit:
         assert middleware is not None
         # Custom system prompt plus available subagent types
         assert middleware.system_prompt.startswith("Use the task tool to call a subagent.")
+        # Default behavior appends the "Available subagent types" trailer so the
+        # model can discover subagents from the prompt alone.
+        assert "Available subagent types:" in middleware.system_prompt
+        assert "weather" in middleware.system_prompt
+
+    def test_subagent_middleware_can_opt_out_of_description_trailer(self) -> None:
+        """`include_subagent_descriptions=False` keeps the caller's prompt verbatim."""
+        middleware = SubAgentMiddleware(
+            backend=StateBackend(),
+            subagents=[
+                {
+                    "name": "weather",
+                    "description": "Weather subagent",
+                    "system_prompt": "Get weather.",
+                    "model": "gpt-5.4-mini",
+                    "tools": [],
+                }
+            ],
+            system_prompt="Use the task tool to call a subagent.",
+            include_subagent_descriptions=False,
+        )
+        assert middleware is not None
+        # Caller's prompt is preserved verbatim...
+        assert middleware.system_prompt == "Use the task tool to call a subagent."
+        # ...and the auto-appended trailer is suppressed.
+        assert "Available subagent types:" not in middleware.system_prompt
+        assert "weather" not in middleware.system_prompt
 
     def test_requires_subagents(self) -> None:
         """Test that at least one subagent is required."""
